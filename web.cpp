@@ -14,6 +14,7 @@
 #include <Magick++.h>
 #include <mutex>
 #include <condition_variable>
+#include <functional>
 #include <chrono>
 #include <atomic>
 
@@ -82,6 +83,9 @@ enum OSD_COMMAND {
 OSD_COMMAND nextOsdCommand = OPEN;
 bool useOutputDeviceScale = false;
 bool useDummyOsd = false;
+
+// counts the started videos, a dummy OSD belongs to one of them
+std::atomic<unsigned> videoGeneration(0);
 bool measureOsd = false;
 
 int nr = 0;
@@ -141,9 +145,8 @@ static bool isCurrentControl(cControl *c) {
 // Removes the player page and the video player together. The page must not
 // keep a dangling cControl::player, and an existing page must not be passed to
 // cControl::Launch() again, because Launch() deletes the current control first.
-static void releasePlayer() {
-    std::lock_guard<std::recursive_mutex> lock(playerMutex);
-
+// The caller holds playerMutex.
+static void releasePlayerLocked() {
     WebOSDPage *page = playerWebOsdPage;
     if (page != nullptr) {
         page->SetPlayer(nullptr);
@@ -160,6 +163,62 @@ static void releasePlayer() {
         videoPlayer = nullptr;
         delete copy;
     }
+}
+
+static void releasePlayer() {
+    std::lock_guard<std::recursive_mutex> lock(playerMutex);
+    releasePlayerLocked();
+}
+
+// A job of a thrift thread for the main thread of VDR
+static std::mutex mainThreadMutex;
+static std::condition_variable mainThreadCondition;
+static std::function<void()> mainThreadJob;
+
+// called by MainThreadHook()
+static void runMainThreadJob() {
+    std::lock_guard<std::mutex> lock(mainThreadMutex);
+    if (mainThreadJob) {
+        mainThreadJob();
+        mainThreadJob = nullptr;
+        mainThreadCondition.notify_all();
+    }
+}
+
+// The caller holds playerMutex: there is only one job, and it must not lock playerMutex.
+static void runInMainThread(const std::function<void()> &job) {
+    std::unique_lock<std::mutex> lock(mainThreadMutex);
+    mainThreadJob = job;
+
+    // wakes up the main loop, without a plugin to call the key does nothing
+    cRemote::Put(k_Plugin);
+
+    if (!mainThreadCondition.wait_for(lock, std::chrono::seconds(3), [] { return !mainThreadJob; })) {
+        // the main thread is busy (e.g. a dialog waits for a key) or VDR ends
+        esyslog("[vdrweb] the main thread doesn't respond, start the player without it");
+        mainThreadJob = nullptr;
+        lock.unlock();
+        job();
+    }
+}
+
+// Starts a new page and player, an existing one is replaced. The caller holds playerMutex.
+// In between VDR has no programme: its main loop would switch back to the live channel,
+// and the transfer mode of that would delete the new page. So the main thread does it.
+static void startPlayer() {
+    runInMainThread([] {
+        // remove a player page left over from the previous video
+        releasePlayerLocked();
+
+        WebOSDPage *page = WebOSDPage::Create(useOutputDeviceScale, PLAYER);
+        page->Display();
+
+        videoPlayer = new VideoPlayer();
+        page->SetPlayer(videoPlayer);
+
+        cControl::Launch(page);
+        cControl::Attach();
+    });
 }
 
 void stopVideo() {
@@ -293,22 +352,13 @@ bool VdrPluginWebServer::StartVideo(const StartVideoType &input) {
     // a following ResetVideo with the same format only clears the device
     videoInfo = input.videoInfo;
 
-    WebOSDPage* page;
+    // before the call: it deletes the dummy OSD of the previous video
+    ++videoGeneration;
     nextOsdCommand = CLOSE;
     cRemote::CallPlugin("web");
 
-    // remove a player page left over from the previous video
-    releasePlayer();
-
-    page = WebOSDPage::Create(useOutputDeviceScale, PLAYER);
-    page->Display();
-
-    videoPlayer = new VideoPlayer();
+    startPlayer();
     videoPlayer->SetMse(input.mse);
-    page->SetPlayer(videoPlayer);
-
-    cControl::Launch(page);
-    cControl::Attach();
 
     if (saveTS) {
         // create directory if necessary
@@ -434,14 +484,7 @@ bool VdrPluginWebServer::ResetVideo(const ResetVideoType &input) {
         if (videoInfo != input.videoInfo) {
             dsyslog("[vdrweb] Device res requested, because of a video format change");
             // videoPlayer->ResetVideo();
-            releasePlayer();
-
-            WebOSDPage* page = WebOSDPage::Create(useOutputDeviceScale, PLAYER);
-            page->Display();
-            videoPlayer = new VideoPlayer();
-            page->SetPlayer(videoPlayer);
-            cControl::Launch(page);
-            cControl::Attach();
+            startPlayer();
         } else {
             dsyslog("[vdrweb] Device reset is sufficent, because video format does not change");
             videoPlayer->ResetVideo();
@@ -845,6 +888,8 @@ void cPluginWeb::Housekeeping() {
 }
 
 void cPluginWeb::MainThreadHook() {
+    runMainThreadJob();
+
     // Perform actions in the context of the main program thread.
     // WARNING: Use with great care - see PLUGINS.html!
     cHbbtvHint::Process();
