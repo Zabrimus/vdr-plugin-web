@@ -26,6 +26,11 @@ VideoPlayer::~VideoPlayer() {
     pause = true;
     setVideoFullscreen();
 
+    // the device would play its buffer to the end before the next video starts
+    if (tsPlayed) {
+        DeviceClear();
+    }
+
     Detach();
 }
 
