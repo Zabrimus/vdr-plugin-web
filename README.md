@@ -121,6 +121,12 @@ Otherwise VDR handles them (e.g. the numeric and channel keys switch the channel
 
 Record isn't sent to the application, during a video it downloads the video (see Downloads).
 
+## Output device used by another program
+Close the page before the output device of VDR is detached, e.g. to show Kodi. The browser keeps the
+application meanwhile, and a video isn't started.
+- ```PLUG web HIDE``` closes the page. It returns after the OSD is gone.
+- ```PLUG web SHOW``` shows the page again, after the output device is attached.
+
 ## Downloads
 The current video can be downloaded, if remotetranscode has a download directory (parameter ```-d```).
 The download runs in the background, also after the end of the video.

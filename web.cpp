@@ -81,6 +81,10 @@ enum OSD_COMMAND {
 };
 
 OSD_COMMAND nextOsdCommand = OPEN;
+
+// The page is closed while another program uses the output device (SVDRP HIDE and SHOW).
+// The browser keeps the application.
+static std::atomic<bool> pageHidden(false);
 bool useOutputDeviceScale = false;
 bool useDummyOsd = false;
 
@@ -349,6 +353,12 @@ bool VdrPluginWebServer::StartVideo(const StartVideoType &input) {
 
     std::lock_guard<std::recursive_mutex> lock(playerMutex);
 
+    if (pageHidden) {
+        // the output device belongs to another program
+        isyslog("[vdrweb] StartVideo ignored, the page is hidden");
+        return false;
+    }
+
     // a following ResetVideo with the same format only clears the device
     videoInfo = input.videoInfo;
 
@@ -514,7 +524,7 @@ bool VdrPluginWebServer::SelectAudioTrack(const SelectAudioTrackType &input) {
 bool VdrPluginWebServer::IsWebActive() {
     std::lock_guard<std::recursive_mutex> lock(playerMutex);
     // REOPEN: the page of the application is shown again after a video (stopVideo)
-    return (WebOSDPage::Get() != nullptr) || (videoPlayer != nullptr) || nextOsdCommand == REOPEN;
+    return (WebOSDPage::Get() != nullptr) || (videoPlayer != nullptr) || nextOsdCommand == REOPEN || pageHidden;
 }
 
 bool VdrPluginWebServer::SelectSubtitleTrack(const SelectSubtitleTrackType &input) {
@@ -1036,7 +1046,7 @@ cOsdObject *cPluginWeb::MainMenuAction() {
     if (nextOsdCommand == CLOSE) {
         nextOsdCommand = OPEN;
 
-        if (useDummyOsd) {
+        if (useDummyOsd && !pageHidden) {
             // instead of really closing the OSD, open a dummy OSD
             return new cDummyOsdObject();
         } else {
@@ -1061,6 +1071,7 @@ cOsdObject *cPluginWeb::MainMenuAction() {
     }
 
     videoWindowClosed = false;
+    pageHidden = false;
 
     // resolution and frame rate from the setup, the browser may have been restarted
     if (nextOsdCommand != REOPEN) {
@@ -1201,10 +1212,71 @@ bool cPluginWeb::Service(const char *Id, void *Data = nullptr) {
     return false;
 }
 
+// SVDRP HIDE: returns after the page and its OSD are gone, then the output device can be
+// detached. VDR executes the commands in an own thread, the main thread closes the page.
+static bool HidePage() {
+    {
+        std::lock_guard<std::recursive_mutex> lock(playerMutex);
+        if (pageHidden) {
+            return true;
+        }
+        if (videoPlayer == nullptr && !WebOSDPage::IsOpen()) {
+            return false;
+        }
+
+        pageHidden = true;
+        releasePlayer();
+        nextOsdCommand = CLOSE;
+        if (!cRemote::CallPlugin("web")) {
+            nextOsdCommand = OPEN;
+            pageHidden = false;
+            return false;
+        }
+    }
+
+    for (int i = 0; i < 60; ++i) {
+        {
+            std::lock_guard<std::recursive_mutex> lock(playerMutex);
+            if (nextOsdCommand != CLOSE && !WebOSDPage::IsOpen()) {
+                return true;
+            }
+        }
+        cCondWait::SleepMs(50);
+    }
+
+    esyslog("[vdrweb] HIDE: the main thread doesn't close the page");
+    return true;
+}
+
+// SVDRP SHOW: the page as it was before HIDE
+static bool ShowPage() {
+    std::lock_guard<std::recursive_mutex> lock(playerMutex);
+    if (!pageHidden) {
+        return false;
+    }
+
+    nextOsdCommand = REOPEN;
+    if (!cRemote::CallPlugin("web")) {
+        nextOsdCommand = OPEN;
+        return false;
+    }
+
+    // the window of the application for the live picture
+    if (lastVideoWidth > 0 && lastVideoHeight > 0) {
+        VideoPlayer::SetVideoSize(lastVideoX, lastVideoY, lastVideoWidth, lastVideoHeight);
+    }
+    return true;
+}
+
 const char **cPluginWeb::SVDRPHelpPages() {
     static const char *HelpPages[] = {
         "DOWNLOADS\n"
         "    Open the list of the downloads.",
+        "HIDE\n"
+        "    Close the page, the browser keeps the application. Before the output\n"
+        "    device is detached.",
+        "SHOW\n"
+        "    Show the page closed by HIDE again.",
         nullptr
     };
     return HelpPages;
@@ -1217,6 +1289,22 @@ cString cPluginWeb::SVDRPCommand(const char *Command, const char *Option, int &R
         }
         ReplyCode = 550;
         return "Another plugin call is pending";
+    }
+
+    if (strcasecmp(Command, "HIDE") == 0) {
+        if (HidePage()) {
+            return "Page hidden";
+        }
+        ReplyCode = 550;
+        return "No page is open";
+    }
+
+    if (strcasecmp(Command, "SHOW") == 0) {
+        if (ShowPage()) {
+            return "Page shown";
+        }
+        ReplyCode = 550;
+        return "No page is hidden";
     }
 
     return nullptr;
