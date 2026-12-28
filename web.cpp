@@ -1031,6 +1031,31 @@ cOsdObject *cPluginWeb::DownloadMenu(int command) {
     return new cMenuWebDownloadSelect(input, channelId);
 }
 
+// empty: no current channel
+static std::string CurrentChannelId() {
+    // only a copy: the browser may answer slowly, not with the lock of the channels
+    LOCK_CHANNELS_READ
+    const cChannel *channel = Channels->GetByNumber(cDevice::CurrentChannel());
+    return channel != nullptr ? *channel->GetChannelID().ToString() : "";
+}
+
+void StartOwnApplication() {
+    std::string channelId = CurrentChannelId();
+    if (channelId.empty()) {
+        esyslog("[vdrweb] StartOwnApplication: no current channel");
+        return;
+    }
+
+    // the window of the previous application for the live picture
+    if (lastVideoWidth > 0 && lastVideoHeight > 0) {
+        lastVideoX = lastVideoY = lastVideoWidth = lastVideoHeight = 0;
+        VideoPlayer::setVideoFullscreen();
+    }
+
+    dsyslog("[vdrweb] start the own application");
+    browserClient->StartApplication(channelId, "MAIN", "", "", "", "");
+}
+
 cOsdObject *cPluginWeb::MainMenuAction() {
     dsyslog("[vdrweb] MainMenuAction: command = %d\n", (int)nextOsdCommand);
 
@@ -1055,19 +1080,11 @@ cOsdObject *cPluginWeb::MainMenuAction() {
         }
     }
 
-    std::string channelId;
-    {
-        // not with the lock of the channels: the browser may answer slowly
-        LOCK_CHANNELS_READ
-        const cChannel *currentChannel = Channels->GetByNumber(cDevice::CurrentChannel());
-
-        if (currentChannel == nullptr) {
-            esyslog("[vdrweb] MainMenuAction: no current channel");
-            nextOsdCommand = OPEN;
-            return nullptr;
-        }
-
-        channelId = *currentChannel->GetChannelID().ToString();
+    std::string channelId = CurrentChannelId();
+    if (channelId.empty()) {
+        esyslog("[vdrweb] MainMenuAction: no current channel");
+        nextOsdCommand = OPEN;
+        return nullptr;
     }
 
     videoWindowClosed = false;
@@ -1078,11 +1095,19 @@ cOsdObject *cPluginWeb::MainMenuAction() {
         SendRenderParameters();
     }
 
+    bool startOwnApp = false;
     if (nextOsdCommand == OPEN && !browserClient->RedButton(channelId)) {
-        // no OSD: it would only show an empty page, or the application of the last channel
-        Skins.QueueMessage(mtInfo, browserClient->ping() ? tr("No HbbTV application on this channel") : tr("Browser not available"));
-        return nullptr;
+        bool available = browserClient->ping();
+        if (!available || !webSetup.ownAppFallback) {
+            // no OSD: it would only show an empty page, or the application of the last channel
+            Skins.QueueMessage(mtInfo, available ? tr("No HbbTV application on this channel") : tr("Browser not available"));
+            return nullptr;
+        }
+        startOwnApp = true;
     }
+
+    // only directly after the start of the application of the channel
+    WebOSDPage::SetOwnAppKeyActive(nextOsdCommand == OPEN && !startOwnApp);
 
     // the application shown again gets its window again, it doesn't send it a second time
     if (nextOsdCommand == REOPEN && closedVideoWindow.Width() > 0 && closedVideoWindow.Height() > 0) {
@@ -1097,7 +1122,9 @@ cOsdObject *cPluginWeb::MainMenuAction() {
     WebOSDPage* page = WebOSDPage::Create(useOutputDeviceScale, OSD);
 
     // OPEN started the application above, REOPEN shows the current page again
-    if (nextOsdCommand == URL) {
+    if (startOwnApp) {
+        StartOwnApplication();
+    } else if (nextOsdCommand == URL) {
         browserClient->StartApplication(channelId, "URL", param_userAgent, param_referrer, param_cookie, param_url);
     } else if (nextOsdCommand == MAIN) {
         browserClient->StartApplication(channelId, "MAIN", param_userAgent, param_referrer, param_cookie, "");
@@ -1148,6 +1175,10 @@ bool cPluginWeb::SetupParse(const char *Name, const char *Value) {
         webSetup.osdSharedMemory = atoi(Value) != 0;
     } else if (!strcasecmp(Name, "DownloadsKey")) {
         webSetup.downloadsKey = constrain(atoi(Value), 0, 12);
+    } else if (!strcasecmp(Name, "OwnAppKey")) {
+        webSetup.ownAppKey = constrain(atoi(Value), 0, 11);
+    } else if (!strcasecmp(Name, "OwnAppFallback")) {
+        webSetup.ownAppFallback = atoi(Value) ? 1 : 0;
     } else if (!strcasecmp(Name, "DownloadRecording")) {
         webSetup.downloadRecording = constrain(atoi(Value), 0, 1);
     } else if (!strcasecmp(Name, "RecordingLifetime")) {

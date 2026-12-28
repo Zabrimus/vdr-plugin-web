@@ -28,6 +28,9 @@ extern bool measureOsd;
 static std::atomic<bool> pageEmpty(false);
 static std::atomic<uint64_t> pageEmptySince(0);
 
+// the key of the own application is valid (only used by the main thread)
+static bool ownAppKeyActive = false;
+
 std::recursive_mutex pixmap_mutex;
 
 WebOSDPage *webOsdPage;
@@ -162,6 +165,10 @@ void WebOSDPage::Show() {
     dsyslog("[vdrweb] WebOSDPage show\n");
 
     Display();
+}
+
+void WebOSDPage::SetOwnAppKeyActive(bool active) {
+    ownAppKeyActive = active;
 }
 
 void WebOSDPage::SetEmpty(bool empty) {
@@ -762,8 +769,20 @@ eOSState WebOSDPage::ProcessKey(eKeys Key) {
         return osContinue;
     }
 
+    // Directly after the start: the own application instead of the one of the channel.
+    // A repeated key may still be the Ok which opened the plugin in the menu.
+    if (ownAppKeyActive && currentMode == OSD && key != kNone && key == webSetup.OwnAppKey()) {
+        if (!(Key & k_Repeat)) {
+            ownAppKeyActive = false;
+            StartOwnApplication();
+        }
+        return osContinue;
+    }
+
     auto search = ::keyMap.find(key);
     if (search != ::keyMap.end() && browserClient->ProcessKey(search->second)) {
+        // the application is in use, from now on all keys belong to it
+        ownAppKeyActive = false;
         return osContinue;
     }
 

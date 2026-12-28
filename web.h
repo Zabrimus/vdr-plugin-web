@@ -39,6 +39,9 @@ extern BrowserClient* browserClient;
 // the page of the application is closed: the video is fullscreen again
 void CloseVideoWindow();
 
+// the own application of the browser (main.html) replaces the one of the channel
+void StartOwnApplication();
+
 // Rec during a video: the selection of the MediathekView entry
 void OpenDownloads();
 

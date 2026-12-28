@@ -249,6 +249,12 @@ msgstr "Taste für die Downloads"
 msgid "Downloads..."
 msgstr "Downloads..."
 
+msgid "Key for the own application"
+msgstr "Taste für die eigene Applikation"
+
+msgid "Own application without HbbTV"
+msgstr "Eigene Applikation ohne HbbTV"
+
 msgid "Close HbbTV without display after (s)"
 msgstr "HbbTV ohne Anzeige beenden nach (s)"
 

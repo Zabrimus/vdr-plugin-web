@@ -34,6 +34,11 @@ eKeys cWebSetup::DownloadsKey() const {
     return (downloadsKey >= 0 && downloadsKey <= 12) ? keys[downloadsKey] : kNone;
 }
 
+eKeys cWebSetup::OwnAppKey() const {
+    static const eKeys keys[] = { kNone, kOk, k0, kUser1, kUser2, kUser3, kUser4, kUser5, kUser6, kUser7, kUser8, kUser9 };
+    return (ownAppKey >= 0 && ownAppKey <= 11) ? keys[ownAppKey] : kNone;
+}
+
 void SendRenderParameters() {
     if (browserClient == nullptr) {
         return;
@@ -100,7 +105,12 @@ cMenuSetupWeb::cMenuSetupWeb() {
     for (int i = 0; i < 9; ++i) {
         // a user key without a macro reaches the plugin, if VDR passes it on
         downloadsKeys[4 + i] = cKey::ToString(eKeys(kUser1 + i), true);
+        ownAppKeys[3 + i] = downloadsKeys[4 + i];
     }
+
+    ownAppKeys[0] = tr("none");
+    ownAppKeys[1] = cKey::ToString(kOk, true);
+    ownAppKeys[2] = "0";
 
     Add(new cMenuEditBoolItem(tr("Show HbbTV hint"), &hint.enabled));
     Add(new cMenuEditIntItem(tr("HbbTV hint duration (s)"), &hint.duration, 1, 60));
@@ -122,6 +132,8 @@ cMenuSetupWeb::cMenuSetupWeb() {
     Add(new cMenuEditIntItem(tr("Lifetime of the recordings"), &web.recordingLifetime, 0, MAXLIFETIME));
     Add(new cMenuEditStraItem(tr("Key for the downloads"), &web.downloadsKey, 13, downloadsKeys));
     Add(downloadsItem = new cOsdItem(tr("Downloads...")));
+    Add(new cMenuEditStraItem(tr("Key for the own application"), &web.ownAppKey, 12, ownAppKeys));
+    Add(new cMenuEditBoolItem(tr("Own application without HbbTV"), &web.ownAppFallback));
     Add(new cMenuEditAutoCloseItem(tr("Close HbbTV without display after (s)"), &web.autoClose));
 }
 
@@ -147,6 +159,8 @@ void cMenuSetupWeb::Store() {
     SetupStore("DownloadRecording", webSetup.downloadRecording);
     SetupStore("RecordingLifetime", webSetup.recordingLifetime);
     SetupStore("DownloadsKey", webSetup.downloadsKey);
+    SetupStore("OwnAppKey", webSetup.ownAppKey);
+    SetupStore("OwnAppFallback", webSetup.ownAppFallback);
     SetupStore("AutoClose", webSetup.autoClose);
 
     SendRenderParameters();

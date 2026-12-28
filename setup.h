@@ -23,12 +23,15 @@ struct cWebSetup {
     int downloadRecording = 0; // a recording of VDR: 0 = manually, 1 = automatically
     int recordingLifetime = 99; // lifetime of these recordings
     int downloadsKey = 1;  // opens the list of the downloads: 0 = none, 1 = Info, 2 = Stop, 3 = Blue, 4 - 12 = User1 - User9
+    int ownAppKey = 1;     // starts the own application, until the application gets a key: 0 = none, 1 = Ok, 2 = 0, 3 - 11 = User1 - User9
+    int ownAppFallback = 1; // the own application on a channel without HbbTV
     int autoClose = 0;     // s without a visible page and a key until HbbTV is closed, 0 = never
 
     int Width() const;
     int FrameRate() const;
     int DownloadMaxHeight() const;  // 0 = the best
     eKeys DownloadsKey() const;     // kNone = none
+    eKeys OwnAppKey() const;        // kNone = none
 };
 
 extern cWebSetup webSetup;
@@ -46,6 +49,7 @@ private:
     const char *qualities[3];
     const char *recordingModes[2];
     const char *downloadsKeys[13];
+    const char *ownAppKeys[12];
     cOsdItem *downloadsItem;
 
 protected:

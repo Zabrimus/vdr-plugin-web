@@ -70,6 +70,10 @@ public:
     static WebOSDPage* Create(bool useOutputDeviceScale, OSD_MODE osdMode);
     static WebOSDPage* Get();
 
+    // the application of the channel has just been started: the key of the setup starts
+    // the own application, until the application gets the first key
+    static void SetOwnAppKeyActive(bool active);
+
     // the browser reports a page without visible pixels
     static void SetEmpty(bool empty);
     static bool IsOpen();

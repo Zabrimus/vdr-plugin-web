@@ -99,9 +99,19 @@ VDR uses the red key itself. To start HbbTV with a key, map it to the plugin in
 | Lifetime of the recordings | 99   | The lifetime of these recordings. |
 | Key for the downloads   | Info    | Opens the list of the downloads from an application, if the application doesn't use the key (Info, Stop or Blue). Back returns to the application. A user key (User1 - User9) is never used by an application, it needs a VDR which passes a user key without a macro in keymacros.conf on to the plugin. |
 | Downloads...            |         | Opens the list of the downloads. |
+| Key for the own application | Ok  | Starts the own application, see below (none, Ok, 0 or User1 - User9). |
+| Own application without HbbTV | yes | Opens the own application on a channel without an HbbTV application. Otherwise only a message is shown. |
 | Close HbbTV without display after (s) | never | An application which shows nothing anymore (e.g. the red button hint has disappeared) gets the hint "HbbTV is running". Without a key HbbTV is closed after this time (5 to 60 s). |
 
 Both take effect with the next application.
+
+### Own application
+The browser has an own application, `static-content/application/main/main.html` of cefbrowser.
+The key of the setup starts it directly after the plugin has opened the application of the channel.
+As soon as the application of the channel has got another key, all keys belong to it.
+
+It shows the applications of `apps.json` in the same directory: the media libraries, then the HbbTV and
+HTML5 test. Edit this file to change the names, URLs and groups.
 
 ## Keys
 The keys of VDR are sent to the application as HbbTV keys, if they are in the keyset of the application.
