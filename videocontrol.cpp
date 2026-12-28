@@ -17,6 +17,8 @@ VideoPlayer::VideoPlayer() {
     mse = false;
     bufsize = 0;
     tsPlayed = false;
+    pendingAudio = -1;
+    pendingSubtitle = -1;
     ResetStatus();
 }
 
@@ -142,6 +144,8 @@ void VideoPlayer::ResetVideo(bool newVideo) {
     bool frozen = newVideo && pause;
     if (newVideo) {
         pause = false;
+        pendingAudio = -1;
+        pendingSubtitle = -1;
     }
 
     if (tsPlayed || frozen) {
@@ -292,7 +296,38 @@ bool VideoPlayer::PlayData(uint8_t *data, int len) {
         tsPlayed = true;
     }
 
+    SelectPendingTracks();
+
     return true;
+}
+
+// VDR knows the tracks after the first PMT
+static bool HasTracks() {
+    for (int t = ttAudioFirst; t <= ttSubtitleLast; ++t) {
+        const tTrackId *track = cDevice::PrimaryDevice()->GetTrack(eTrackType(t));
+        if (track && track->id) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void VideoPlayer::SelectPendingTracks() {
+    if ((pendingAudio < 0 && pendingSubtitle < 0) || !HasTracks()) {
+        return;
+    }
+
+    int audio = pendingAudio;
+    int subtitle = pendingSubtitle;
+    pendingAudio = -1;
+    pendingSubtitle = -1;
+
+    if (audio >= 0) {
+        SelectTrack(false, audio);
+    }
+    if (subtitle >= 0) {
+        SelectTrack(true, subtitle);
+    }
 }
 
 // Select a track by its index in the list of audio (subtitle) tracks ordered by PID.
@@ -300,6 +335,18 @@ bool VideoPlayer::PlayData(uint8_t *data, int len) {
 // Works for the web video player and for live TV, the tracks belong to the device.
 bool VideoPlayer::SelectTrack(bool subtitle, int index) {
     cDevice *device = cDevice::PrimaryDevice();
+
+    // The application selects a track right after the start of a video, the stream follows
+    // later: select it as soon as the tracks are known.
+    if (videoPlayer != nullptr) {
+        bool wait = index >= 0 && !HasTracks();
+        (subtitle ? videoPlayer->pendingSubtitle : videoPlayer->pendingAudio) = wait ? index : -1;
+
+        if (wait) {
+            dsyslog("[vdrweb] %s track %d will be selected when the tracks are known", subtitle ? "subtitle" : "audio", index);
+            return true;
+        }
+    }
 
     if (subtitle && index < 0) {
         return device->SetCurrentSubtitleTrack(ttNone, true);

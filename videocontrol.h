@@ -46,6 +46,7 @@ private:
     bool PlayData(uint8_t *data, int len);
     void ScanPts(const uint8_t *data, int len);
     void ResetStatus();
+    void SelectPendingTracks();
 
 private:
     bool pause;
@@ -60,6 +61,10 @@ private:
     int64_t lastStc;
     cTimeMs stcStall;      // time since the STC has changed
     cTimeMs lastData;      // time since the last packets
+
+    // tracks selected by the application before the tracks of the stream are known, -1: none
+    int pendingAudio;
+    int pendingSubtitle;
 };
 
 extern VideoPlayer *videoPlayer;
