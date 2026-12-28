@@ -3,3 +3,4 @@
 /libvdr-web.so
 /.idea/
 /thrift-install/
+*.d

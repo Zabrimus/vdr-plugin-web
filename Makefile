@@ -112,20 +112,22 @@ all: $(SOFILE) i18n
 
 %.o: %.c
 	@echo CC $@
-	$(Q)$(CXX) $(CXXFLAGS) -c $(DEFINES) $(INCLUDES) -o $@ $<
+	$(Q)$(CXX) $(CXXFLAGS) $(DEPFLAGS) -c $(DEFINES) $(INCLUDES) -o $@ $<
 
 %.o: %.cpp
 	@echo CC $@
-	$(Q)$(CXX) $(CXXFLAGS) -c $(DEFINES) $(INCLUDES) -o $@ $<
+	$(Q)$(CXX) $(CXXFLAGS) $(DEPFLAGS) -c $(DEFINES) $(INCLUDES) -o $@ $<
 
 ### Dependencies:
 
-MAKEDEP = $(CXX) -MM -MG
-DEPFILE = .dependencies
-$(DEPFILE): Makefile
-	@$(MAKEDEP) $(CXXFLAGS) $(DEFINES) $(INCLUDES) $(OBJS:%.o=%.cpp) > $@
+# The compiler writes the headers of each object file into a .d file beside it.
+DEPFLAGS = -MMD -MP
+DEPFILES = $(OBJS:%.o=%.d)
 
--include $(DEPFILE)
+# also builds object files again, which have no .d file yet
+$(OBJS): Makefile
+
+-include $(DEPFILES)
 
 ### Internationalization (I18N):
 
@@ -184,4 +186,4 @@ dist: $(I18Npo) clean
 
 clean:
 	@-rm -f $(PODIR)/*.mo
-	@-rm -f $(OBJS) $(DEPFILE) *.so *.tgz core* *~
+	@-rm -f $(OBJS) $(DEPFILES) .dependencies *.so *.tgz core* *~
