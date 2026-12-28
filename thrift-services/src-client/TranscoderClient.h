@@ -32,7 +32,8 @@ public:
                const std::string& responsePort,
                const std::string& vdrIp,
                const std::string& vdrPort,
-               const std::string& postfix);
+               const std::string& postfix,
+               int *errorCode = nullptr);
 
     bool StreamUrl(const std::string& url,
                    const std::string& cookies,
