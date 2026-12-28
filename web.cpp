@@ -571,12 +571,13 @@ bool VdrPluginWebServer::ProcessOsdShm(const ProcessOsdShmType &input) {
 static std::mutex switchMutex;
 static std::condition_variable switchCondition;
 static int switchNumber = 0;        // the requested channel, 0: none
+static int switchDirection = 0;     // nextChannel(): 1, prevChannel(): -1
 static bool switchDone = false;
 static bool switchResult = false;
 
 bool VdrPluginWebServer::SwitchChannel(const SwitchChannelType &input) {
     int number = 0;
-    {
+    if (input.direction == 0) {
         LOCK_CHANNELS_READ
         const cChannel *channel = nullptr;
 
@@ -602,38 +603,84 @@ bool VdrPluginWebServer::SwitchChannel(const SwitchChannelType &input) {
         }
     }
 
-    if (number == 0) {
+    if (number == 0 && input.direction == 0) {
         isyslog("[vdrweb] SwitchChannel: unknown channel %s %d.%d.%d", input.channelId.c_str(), input.onid, input.tsid, input.sid);
         return false;
     }
 
     std::unique_lock<std::mutex> lock(switchMutex);
     switchNumber = number;
+    switchDirection = input.direction;
     switchDone = false;
 
     if (!switchCondition.wait_for(lock, std::chrono::seconds(5), [] { return switchDone; })) {
         switchNumber = 0;
-        esyslog("[vdrweb] SwitchChannel: channel %d not switched in time", number);
+        switchDirection = 0;
+        esyslog("[vdrweb] SwitchChannel: channel %d (direction %d) not switched in time", number, input.direction);
         return false;
     }
 
     return switchResult;
 }
 
+// The next (previous) available channel like the channel keys of VDR, 0: none.
+// cDevice::SwitchChannel(Direction) can't be used, it deletes the player of the plugin.
+static int NeighbourChannel(int direction) {
+    LOCK_CHANNELS_READ
+
+    int current = cDevice::CurrentChannel();
+    int step = direction > 0 ? 1 : -1;
+    bool wrapped = false;
+    int number = current + step;
+
+    while (true) {
+        const cChannel *channel = Channels->GetByNumber(number, step);
+
+        if (channel == nullptr) {
+            // the end of the list
+            if (!Setup.ChannelsWrap || wrapped) {
+                return 0;
+            }
+            wrapped = true;
+            number = step > 0 ? 1 : Channels->MaxNumber();
+            continue;
+        }
+
+        // once around
+        if (channel->Number() == current) {
+            return 0;
+        }
+
+        if (cDevice::GetDevice(channel, LIVEPRIORITY, true, true) != nullptr) {
+            return channel->Number();
+        }
+
+        number = channel->Number() + step;
+    }
+}
+
 static void SwitchChannelInMainThread() {
     int number;
+    int direction;
     {
         std::lock_guard<std::mutex> lock(switchMutex);
         number = switchNumber;
+        direction = switchDirection;
         switchNumber = 0;
+        switchDirection = 0;
     }
 
-    if (number == 0) {
+    if (number == 0 && direction == 0) {
         return;
     }
 
-    bool result;
-    {
+    if (direction != 0) {
+        number = NeighbourChannel(direction);
+        dsyslog("[vdrweb] SwitchChannel: direction %d, channel %d", direction, number);
+    }
+
+    bool result = false;
+    if (number != 0) {
         LOCK_CHANNELS_READ
         result = Channels->SwitchTo(number);
     }

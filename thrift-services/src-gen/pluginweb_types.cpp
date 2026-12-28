@@ -1881,7 +1881,8 @@ SwitchChannelType::SwitchChannelType() noexcept
    : channelId(),
      onid(0),
      tsid(0),
-     sid(0) {
+     sid(0),
+     direction(0) {
 }
 
 void SwitchChannelType::__set_channelId(const std::string& val) {
@@ -1898,6 +1899,10 @@ void SwitchChannelType::__set_tsid(const int32_t val) {
 
 void SwitchChannelType::__set_sid(const int32_t val) {
   this->sid = val;
+}
+
+void SwitchChannelType::__set_direction(const int32_t val) {
+  this->direction = val;
 }
 std::ostream& operator<<(std::ostream& out, const SwitchChannelType& obj)
 {
@@ -1959,6 +1964,14 @@ uint32_t SwitchChannelType::read(::apache::thrift::protocol::TProtocol* iprot) {
           xfer += iprot->skip(ftype);
         }
         break;
+      case 5:
+        if (ftype == ::apache::thrift::protocol::T_I32) {
+          xfer += iprot->readI32(this->direction);
+          this->__isset.direction = true;
+        } else {
+          xfer += iprot->skip(ftype);
+        }
+        break;
       default:
         xfer += iprot->skip(ftype);
         break;
@@ -1992,6 +2005,10 @@ uint32_t SwitchChannelType::write(::apache::thrift::protocol::TProtocol* oprot) 
   xfer += oprot->writeI32(this->sid);
   xfer += oprot->writeFieldEnd();
 
+  xfer += oprot->writeFieldBegin("direction", ::apache::thrift::protocol::T_I32, 5);
+  xfer += oprot->writeI32(this->direction);
+  xfer += oprot->writeFieldEnd();
+
   xfer += oprot->writeFieldStop();
   xfer += oprot->writeStructEnd();
   return xfer;
@@ -2003,6 +2020,7 @@ void swap(SwitchChannelType &a, SwitchChannelType &b) noexcept {
   swap(a.onid, b.onid);
   swap(a.tsid, b.tsid);
   swap(a.sid, b.sid);
+  swap(a.direction, b.direction);
   swap(a.__isset, b.__isset);
 }
 
@@ -2016,6 +2034,8 @@ bool SwitchChannelType::operator==(const SwitchChannelType & rhs) const
     return false;
   if (!(sid == rhs.sid))
     return false;
+  if (!(direction == rhs.direction))
+    return false;
   return true;
 }
 
@@ -2024,6 +2044,7 @@ SwitchChannelType::SwitchChannelType(const SwitchChannelType& other36) {
   onid = other36.onid;
   tsid = other36.tsid;
   sid = other36.sid;
+  direction = other36.direction;
   __isset = other36.__isset;
 }
 SwitchChannelType& SwitchChannelType::operator=(const SwitchChannelType& other37) {
@@ -2031,6 +2052,7 @@ SwitchChannelType& SwitchChannelType::operator=(const SwitchChannelType& other37
   onid = other37.onid;
   tsid = other37.tsid;
   sid = other37.sid;
+  direction = other37.direction;
   __isset = other37.__isset;
   return *this;
 }
@@ -2041,6 +2063,7 @@ void SwitchChannelType::printTo(std::ostream& out) const {
   out << ", " << "onid=" << to_string(onid);
   out << ", " << "tsid=" << to_string(tsid);
   out << ", " << "sid=" << to_string(sid);
+  out << ", " << "direction=" << to_string(direction);
   out << ")";
 }
 

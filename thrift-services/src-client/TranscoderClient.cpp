@@ -118,7 +118,7 @@ bool TranscoderClient::Probe(std::string&result,
                              const std::string &url, const std::string &cookies, const std::string &referer,
                              const std::string &userAgent, const std::string &responseIp,
                              const std::string &responsePort, const std::string &vdrIp,
-                             const std::string &vdrPort, const std::string &postfix) {
+                             const std::string &vdrPort, const std::string &postfix, int *errorCode) {
 
     DEBUGLOG("TranscoderClient::Probe: %s", url.c_str());
 
@@ -134,7 +134,15 @@ bool TranscoderClient::Probe(std::string&result,
         input.vdrPort = vdrPort;
         input.postfix = postfix;
 
-        client->Probe(result, input);
+        try {
+            client->Probe(result, input);
+        } catch (OperationFailed &err) {
+            // the transcoder tells the reason
+            if (errorCode != nullptr) {
+                *errorCode = err.code;
+            }
+            throw;
+        }
         return true;
     });
 }

@@ -297,7 +297,7 @@ bool VdrClient::IsWebActive() {
     });
 }
 
-bool VdrClient::SwitchChannel(const std::string& channelId, int onid, int tsid, int sid) {
+bool VdrClient::SwitchChannel(const std::string& channelId, int onid, int tsid, int sid, int direction) {
     DEBUGLOG("VdrClient::SwitchChannel");
 
     return processInternal([&]() -> bool {
@@ -306,6 +306,7 @@ bool VdrClient::SwitchChannel(const std::string& channelId, int onid, int tsid, 
         input.onid = onid;
         input.tsid = tsid;
         input.sid = sid;
+        input.direction = direction;
 
         return client->SwitchChannel(input);
     });
