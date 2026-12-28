@@ -587,11 +587,12 @@ void swap(StreamEventFilterType &a, StreamEventFilterType &b) noexcept;
 std::ostream& operator<<(std::ostream& out, const StreamEventFilterType& obj);
 
 typedef struct _SwitchChannelType__isset {
-  _SwitchChannelType__isset() : channelId(false), onid(false), tsid(false), sid(false) {}
+  _SwitchChannelType__isset() : channelId(false), onid(false), tsid(false), sid(false), direction(false) {}
   bool channelId :1;
   bool onid :1;
   bool tsid :1;
   bool sid :1;
+  bool direction :1;
 } _SwitchChannelType__isset;
 
 class SwitchChannelType : public virtual ::apache::thrift::TBase {
@@ -606,6 +607,7 @@ class SwitchChannelType : public virtual ::apache::thrift::TBase {
   int32_t onid;
   int32_t tsid;
   int32_t sid;
+  int32_t direction;
 
   _SwitchChannelType__isset __isset;
 
@@ -616,6 +618,8 @@ class SwitchChannelType : public virtual ::apache::thrift::TBase {
   void __set_tsid(const int32_t val);
 
   void __set_sid(const int32_t val);
+
+  void __set_direction(const int32_t val);
 
   bool operator == (const SwitchChannelType & rhs) const;
   bool operator != (const SwitchChannelType &rhs) const {

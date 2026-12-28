@@ -79,12 +79,14 @@ struct StreamEventFilterType {
     2: bool enable
 }
 
-// setChannel() of video/broadcast: the channel id or, without it, the DVB triplet
+// setChannel() of video/broadcast: the channel id or, without it, the DVB triplet.
+// nextChannel(), prevChannel(): only the direction, 1 or -1
 struct SwitchChannelType {
     1: string channelId,
     2: i32 onid,
     3: i32 tsid,
-    4: i32 sid
+    4: i32 sid,
+    5: i32 direction
 }
 
 // the page shows nothing (all pixels transparent) or again something
