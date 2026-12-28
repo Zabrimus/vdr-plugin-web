@@ -370,6 +370,12 @@ bool VdrPluginWebServer::StartVideo(const StartVideoType &input) {
     startPlayer();
     videoPlayer->SetMse(input.mse);
 
+    // The application sends the window of the video before its start. The removed player
+    // of the previous video has switched to full screen again.
+    if (lastVideoWidth > 0 && lastVideoHeight > 0) {
+        VideoPlayer::SetVideoSize(lastVideoX, lastVideoY, lastVideoWidth, lastVideoHeight);
+    }
+
     if (saveTS) {
         // create directory if necessary
         createTSFileName();
