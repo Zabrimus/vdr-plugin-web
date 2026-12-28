@@ -136,8 +136,15 @@ void VideoPlayer::GetStatus(int64_t &position, int &state) {
     }
 }
 
-void VideoPlayer::ResetVideo() {
-    if (tsPlayed) {
+void VideoPlayer::ResetVideo(bool newVideo) {
+    // A new video in the player of a paused one: the device is still frozen,
+    // even if the previous video hasn't sent anything.
+    bool frozen = newVideo && pause;
+    if (newVideo) {
+        pause = false;
+    }
+
+    if (tsPlayed || frozen) {
         dsyslog("VideoPlayer::ResetVideo");
         DeviceClear();
         DevicePlay();

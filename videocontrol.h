@@ -23,7 +23,7 @@ public:
     // size it renders at (cefbrowser -z).
     static void SetBrowserSize(int width, int height);
 
-    void ResetVideo();
+    void ResetVideo(bool newVideo = false);
     static bool SelectTrack(bool subtitle, int index);
 
     bool hasTsError() { return tsError; };

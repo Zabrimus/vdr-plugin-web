@@ -497,7 +497,7 @@ bool VdrPluginWebServer::ResetVideo(const ResetVideoType &input) {
             startPlayer();
         } else {
             dsyslog("[vdrweb] Device reset is sufficent, because video format does not change");
-            videoPlayer->ResetVideo();
+            videoPlayer->ResetVideo(true);
         }
 
         videoPlayer->SetMse(input.mse);
