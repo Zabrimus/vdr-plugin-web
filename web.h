@@ -31,7 +31,7 @@ using namespace ::apache::thrift::concurrency;
 using namespace ::pluginweb;
 using namespace ::common;
 
-static const char *VERSION = "0.0.1";
+static const char *VERSION = "1.1";
 static const char *DESCRIPTION = "Uses the cefbrowser to show HTTP Pages, HbbTV applications and videos";
 
 extern BrowserClient* browserClient;
