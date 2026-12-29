@@ -84,6 +84,7 @@ public:
     cOsdObject* GetInfo() override;
     void Display();
     void HideOsd();
+    bool isHidden() const { return hidden; };
     void SetOsdSize();
 
     void Hide() override;

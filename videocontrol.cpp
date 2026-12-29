@@ -11,7 +11,10 @@ bool isPlayerActivated;
 
 static uchar buf[188], bufsize;
 
+std::atomic<bool> VideoPlayer::keepVideoSize(false);
+
 VideoPlayer::VideoPlayer() {
+    keepVideoSize = false;
     dsyslog("[vdrweb] Create Player...");
     pause = false;
     mse = false;
@@ -26,7 +29,9 @@ VideoPlayer::~VideoPlayer() {
     dsyslog("[vdrweb] Delete Player...");
 
     pause = true;
-    setVideoFullscreen();
+    if (!keepVideoSize) {
+        setVideoFullscreen();
+    }
 
     // the device would play its buffer to the end before the next video starts
     if (tsPlayed) {
@@ -43,7 +48,9 @@ void VideoPlayer::Activate(bool On) {
         isPlayerActivated = true;
     } else {
         isPlayerActivated = false;
-        setVideoFullscreen();
+        if (!keepVideoSize) {
+            setVideoFullscreen();
+        }
     }
 }
 

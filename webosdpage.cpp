@@ -877,6 +877,9 @@ void WebOSDPage::DeleteVolume(void) {
 cOsdObject *WebOSDPage::GetInfo() {
     dsyslog("[vdrweb] WebOSDPage::GetInfo...");
 
+    // VDR doesn't pass the Info key to a control, it belongs to the application
+    ProcessKey(kInfo);
+
     // VDR deletes the returned object after closing the info menu
     return nullptr;
 }

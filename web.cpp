@@ -26,7 +26,6 @@
 #include "webosdpage.h"
 #include "status.h"
 #include "videocontrol.h"
-#include "dummyosd.h"
 #include "debuglog.h"
 #include "hbbtvhint.h"
 #include "setup.h"
@@ -88,8 +87,6 @@ static std::atomic<bool> pageHidden(false);
 bool useOutputDeviceScale = false;
 bool useDummyOsd = false;
 
-// counts the started videos, a dummy OSD belongs to one of them
-std::atomic<unsigned> videoGeneration(0);
 bool measureOsd = false;
 
 int nr = 0;
@@ -186,6 +183,63 @@ static void runMainThreadJob() {
         mainThreadJob();
         mainThreadJob = nullptr;
         mainThreadCondition.notify_all();
+    }
+}
+
+// set from the close of the application until the next one is opened
+static std::atomic<bool> videoWindowClosed(false);
+
+// The application had a video window and a menu of VDR has closed it: fullscreen after the
+// menu, the skin may have scaled the picture for its menu (only used by the main thread)
+static bool fullscreenAfterMenu = false;
+
+static void restoreFullscreen() {
+    if (fullscreenAfterMenu) {
+        fullscreenAfterMenu = false;
+        VideoPlayer::setVideoFullscreen();
+    }
+}
+
+// --dummyosd: a menu of VDR above a video ends the application. This is called at the end
+// of each pass of the main loop. An own object as menu of VDR (a dummy OSD) would get the
+// Menu key too, but then VDR takes no notice of the player: the pause key started a recording.
+static void closeVideoBelowMenu() {
+    if (!useDummyOsd) {
+        return;
+    }
+
+    if (dynamic_cast<cSkinDisplayMenu *>(cSkinDisplay::Current()) == nullptr) {
+        restoreFullscreen();
+        return;
+    }
+
+    // a call of the plugin closes the menu first
+    if (nextOsdCommand != OPEN) {
+        return;
+    }
+
+    // A thrift thread may delete the page at the same time (releasePlayer). It may also wait
+    // for the main thread with this lock: don't wait here, the next pass tries it again.
+    std::unique_lock<std::recursive_mutex> lock(playerMutex, std::try_to_lock);
+    if (!lock.owns_lock()) {
+        return;
+    }
+
+    // only a launched page: VDR would keep a pointer to a page deleted otherwise
+    cMutexLock controlLock;
+    cControl *control = cControl::Control(controlLock, true);
+
+    // the page is hidden while the menu of the downloads is open
+    if (control != nullptr && control == playerWebOsdPage && !playerWebOsdPage->isHidden()) {
+        dsyslog("[vdrweb] a menu has been opened, close the video");
+
+        // cRegularWorker deletes the player later, the browser may still send a window
+        VideoPlayer::KeepVideoSize();
+        videoWindowClosed = true;
+        fullscreenAfterMenu = lastVideoWidth > 0 && lastVideoHeight > 0;
+        lastVideoX = lastVideoY = lastVideoWidth = lastVideoHeight = 0;
+
+        cControl::Shutdown();
     }
 }
 
@@ -362,8 +416,9 @@ bool VdrPluginWebServer::StartVideo(const StartVideoType &input) {
     // a following ResetVideo with the same format only clears the device
     videoInfo = input.videoInfo;
 
-    // before the call: it deletes the dummy OSD of the previous video
-    ++videoGeneration;
+    // an application is in use again
+    videoWindowClosed = false;
+
     nextOsdCommand = CLOSE;
     cRemote::CallPlugin("web");
 
@@ -434,8 +489,6 @@ bool VdrPluginWebServer::Seeked() {
 // window of the application doesn't apply to the next one.
 // The window is kept for the application shown again (REOPEN, e.g. after the downloads).
 static cRect closedVideoWindow;
-// set from the close of the application until the next one is opened
-static std::atomic<bool> videoWindowClosed(false);
 
 void CloseVideoWindow() {
     // the page is closed for a video of the application (CLOSE), not left
@@ -471,6 +524,11 @@ bool VdrPluginWebServer::VideoSize(const VideoSizeType &input) {
 
 bool VdrPluginWebServer::VideoFullscreen() {
     dsyslog("[vdrweb] VideoFullscreen received");
+
+    // it is fullscreen already, or scaled by the skin for a menu
+    if (videoWindowClosed) {
+        return true;
+    }
 
     lastVideoX = lastVideoY = lastVideoWidth = lastVideoHeight = 0;
     VideoPlayer::setVideoFullscreen();
@@ -818,7 +876,7 @@ cPluginWeb::~cPluginWeb() {
 const char *cPluginWeb::CommandLineHelp() {
     return "  -c file,     --config=file configuration file sockets.ini\n"
            "  -f,          --fastscale   used opengl to scale images\n"
-           "  -o,          --dummyosd    opens a dummy osd while playing videos\n"
+           "  -o,          --dummyosd    the menu key closes the application while playing videos\n"
            "  -s,          --savets      Saves all incoming ts streams\n"
            "  -b,          --bindall     bind the web server to all interfaces\n"
            "  -n,          --name        Menu entry name\n"
@@ -952,6 +1010,7 @@ void cPluginWeb::Housekeeping() {
 
 void cPluginWeb::MainThreadHook() {
     runMainThreadJob();
+    closeVideoBelowMenu();
 
     // Perform actions in the context of the main program thread.
     // WARNING: Use with great care - see PLUGINS.html!
@@ -1124,13 +1183,8 @@ cOsdObject *cPluginWeb::MainMenuAction() {
     if (nextOsdCommand == CLOSE) {
         nextOsdCommand = OPEN;
 
-        if (useDummyOsd && !pageHidden) {
-            // instead of really closing the OSD, open a dummy OSD
-            return new cDummyOsdObject();
-        } else {
-            // close OSD
-            return nullptr;
-        }
+        // close OSD
+        return nullptr;
     }
 
     std::string channelId = CurrentChannelId();
@@ -1140,6 +1194,7 @@ cOsdObject *cPluginWeb::MainMenuAction() {
         return nullptr;
     }
 
+    restoreFullscreen();
     videoWindowClosed = false;
     pageHidden = false;
 

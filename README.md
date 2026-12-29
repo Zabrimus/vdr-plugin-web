@@ -44,7 +44,9 @@ But it's only available if the VDR patch and the outputdevice patch has been app
 See [patches/README](patches%2FREADME).
 
 ### -o / --dummyosd
-Creates a dummy osd while streaming a video. It could be necessary.
+The menu key closes the application while a video plays, and the menu of VDR opens. The other keys
+(e.g. pause) still belong to the application. A dummy OSD is not needed anymore, the name remains for
+existing configurations.
 
 ### -s / --savets
 Used for debugging. The incoming TS streams will be saved in the recordings/web directory. 
@@ -145,8 +147,7 @@ The download runs in the background, also after the end of the video.
   duration. The title of the page, the EPG of the channel and an ID shared by the stream and the entry
   help to find it. Is it the video for sure, or there is one entry only, the download starts at once.
   Otherwise a menu shows the entries with date, duration, resolution and size, versions like audio
-  description at the end, together with the stream itself. With ```--dummyosd``` VDR takes the key,
-  it doesn't reach the plugin.
+  description at the end, together with the stream itself.
 - The list of the downloads and files opens with the key of the setup in an application, in the
   setup of the plugin or with the SVDRP command ```PLUG web DOWNLOADS```. Red cancels a
   download or deletes a file, green makes a recording of a MP4 file, yellow starts a failed or

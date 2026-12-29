@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <vdr/osd.h>
 #include <vdr/player.h>
 #include <vdr/tools.h>
@@ -18,6 +19,10 @@ public:
     void PlayPacket(uint8_t *buffer, int len);
     static void SetVideoSize(int x, int y, int width, int height);
     static void setVideoFullscreen();
+
+    // The current player goes below a menu of VDR. The skin may have scaled the
+    // picture for its menu already, the end of the player doesn't change it.
+    static void KeepVideoSize() { keepVideoSize = true; }
 
     // Coordinate space the browser reports video geometry in, which is the
     // size it renders at (cefbrowser -z).
@@ -49,6 +54,8 @@ private:
     void SelectPendingTracks();
 
 private:
+    static std::atomic<bool> keepVideoSize;
+
     bool pause;
     bool mse;
     bool tsError;
