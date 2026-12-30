@@ -1,5 +1,6 @@
 #include <atomic>
 #include <chrono>
+#include <mutex>
 #include <thread>
 #include <vector>
 #include <algorithm>
@@ -13,9 +14,14 @@ static uchar buf[188], bufsize;
 
 std::atomic<bool> VideoPlayer::keepVideoSize(false);
 
+// Changes with every new, deleted or reset player: packets waiting for the device since
+// before that are out of date. Protected by playerMutex.
+static unsigned int streamGeneration = 0;
+
 VideoPlayer::VideoPlayer() {
     keepVideoSize = false;
     dsyslog("[vdrweb] Create Player...");
+    ++streamGeneration;
     pause = false;
     mse = false;
     bufsize = 0;
@@ -27,6 +33,7 @@ VideoPlayer::VideoPlayer() {
 
 VideoPlayer::~VideoPlayer() {
     dsyslog("[vdrweb] Delete Player...");
+    ++streamGeneration;
 
     pause = true;
     if (!keepVideoSize) {
@@ -146,6 +153,8 @@ void VideoPlayer::GetStatus(int64_t &position, int &state) {
 }
 
 void VideoPlayer::ResetVideo(bool newVideo) {
+    ++streamGeneration;
+
     // A new video in the player of a paused one: the device is still frozen,
     // even if the previous video hasn't sent anything.
     bool frozen = newVideo && pause;
@@ -239,14 +248,14 @@ void VideoPlayer::PlayPacket(uint8_t *buffer, int len) {
             }
 
             memcpy(buf + bufsize, buffer, 188 - bufsize);
-            if (!PlayData(buf, 188)) {
-                bufsize = 0;
-                return;
-            }
-
             buffer += 188 - bufsize;
             len -= 188 - bufsize;
             bufsize = 0;
+
+            // the player may be deleted if this fails
+            if (!PlayData(buf, 188)) {
+                return;
+            }
         }
 
         // save partial packet
@@ -264,6 +273,8 @@ void VideoPlayer::PlayPacket(uint8_t *buffer, int len) {
 
 }
 
+// The caller holds playerMutex exactly once. It is released while the device is full:
+// if false is returned, the player may have been deleted.
 bool VideoPlayer::PlayData(uint8_t *data, int len) {
     ScanPts(data, len);
 
@@ -290,7 +301,17 @@ bool VideoPlayer::PlayData(uint8_t *data, int len) {
                 return false;
             }
 
+            // A stream faster than real time (MSE) waits here nearly all the time. With the
+            // lock held neither a menu of VDR nor the browser got hold of the player.
+            unsigned int generation = streamGeneration;
+            playerMutex.unlock();
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            playerMutex.lock();
+
+            if (generation != streamGeneration) {
+                return false;
+            }
+
             waited += 5;
             continue;
         }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <mutex>
 #include <vdr/osd.h>
 #include <vdr/player.h>
 #include <vdr/tools.h>
@@ -75,3 +76,6 @@ private:
 };
 
 extern VideoPlayer *videoPlayer;
+
+// protects videoPlayer and the page of the player
+extern std::recursive_mutex playerMutex;
