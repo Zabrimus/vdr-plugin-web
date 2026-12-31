@@ -20,6 +20,7 @@
 
 #include <memory>
 #include "web.h"
+#include "commit.h"
 #include "BrowserClient.h"
 #include "TransportBuffer.h"
 #include "ini.h"
@@ -949,6 +950,8 @@ bool cPluginWeb::ProcessArgs(int argc, char *argv[]) {
 }
 
 bool cPluginWeb::Initialize() {
+    isyslog("[vdrweb] vdr-plugin-web %s, %s", VERSION, COMMIT_TEXT);
+
     // Initialize any background activities the plugin shall perform.
     MagickLib::InitializeMagickEx(nullptr, MAGICK_OPT_NO_SIGNAL_HANDER, NULL);
 

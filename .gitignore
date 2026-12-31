@@ -4,3 +4,4 @@
 /.idea/
 /thrift-install/
 *.d
+/commit.h

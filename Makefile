@@ -118,6 +118,17 @@ all: $(SOFILE) i18n
 	@echo CC $@
 	$(Q)$(CXX) $(CXXFLAGS) $(DEPFLAGS) -c $(DEFINES) $(INCLUDES) -o $@ $<
 
+### The commit for the message at the start, the file only changes with it:
+
+commit.h: FORCE
+	@text="#define COMMIT_TEXT \"$$(sh ./version.sh)\""; \
+	[ "$$(cat $@ 2>/dev/null)" = "$$text" ] || echo "$$text" > $@
+
+FORCE:
+.PHONY: FORCE
+
+$(PLUGIN).o: commit.h
+
 ### Dependencies:
 
 # The compiler writes the headers of each object file into a .d file beside it.
